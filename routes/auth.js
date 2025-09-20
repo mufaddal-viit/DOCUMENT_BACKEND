@@ -4,6 +4,7 @@ const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const router = express.Router();
 const { body, validationResult } = require("express-validator");
+require("dotenv").config(); // should be at the top of your server.js or app.js
 
 // Register
 router.post(
@@ -55,17 +56,20 @@ router.post(
 router.post("/login", async (req, res) => {
   try {
     const { email, password } = req.body;
+    // console.log("check point");
     const user = await User.findOne({ email });
     if (!user || !(await bcrypt.compare(password, user.password))) {
       return res.status(401).json({ message: "Invalid credentials" });
     }
     const token = jwt.sign(
-      { id: user._id, role: user.role },
+      { id: user.id, role: user.role, name: user.name, email: user.email },
       process.env.JWT_SECRET,
       { expiresIn: "1h" }
     );
+    //send jwt in response
     res.json({ token });
   } catch (error) {
+    console.log(error.message);
     res.status(500).json({ message: error.message });
   }
 });

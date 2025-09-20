@@ -12,7 +12,6 @@ const authMiddleware = require("../middleware/auth");
 const router = express.Router();
 
 // Create an assignment (Uploader-user assigns a document to a Signer)
-
 //Input: { documentId, signerEmail }.
 router.post(
   "/",
@@ -40,9 +39,7 @@ router.post(
         return res.status(404).json({ message: "Document not found" });
       }
       if (document.uploaderId.toString() !== uploaderId) {
-        return res
-          .status(403)
-          .json({ message: "Unauthorized: You did not upload this document" });
+        return res.status(403).json({ message: "Unauthorized" });
       }
       if (document.status !== "PENDING") {
         return res
@@ -75,6 +72,7 @@ router.post(
         documentId,
         signerId: signer._id,
       });
+      //save the document to assignment
       await assignment.save();
 
       //   await new AuditLog({

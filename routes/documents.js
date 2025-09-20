@@ -7,6 +7,7 @@ const Assignment = require("../models/Assignment");
 const User = require("../models/User");
 const authMiddleware = require("../middleware/auth");
 const router = express.Router();
+const fs = require("fs");
 
 // Configure AWS S3
 const { s3, bucket } = require("../config/s3");
@@ -172,22 +173,107 @@ router.get(
   }
 );
 
-// Sign a document (Signer only)
+//FETCHED THE DOC FROM S3-> Sign THE documentS ->AND SAVES THE DOC TO S3 (Signer only)
 // Allows Signers to submit a signed PDF with signature, name, email, and date.
+// router.post("/:id/sign", authMiddleware(["SIGNER"]), async (req, res) => {
+//   try {
+//     const { signature, name, email, date } = req.body;
+//     const document = await Document.findById(req.params.id);
+//     if (!document) {
+//       return res.status(404).json({ message: "Document not found" });
+//     }
+//     if (document.status !== "PENDING") {
+//       return res
+//         .status(400)
+//         .json({ message: "Document is not in PENDING status" });
+//     }
+
+//     // Verify Signer is assigned this DOC.
+//     const assignment = await Assignment.findOne({
+//       documentId: req.params.id,
+//       signerId: req.user.id,
+//     });
+//     if (!assignment) {
+//       return res
+//         .status(403)
+//         .json({ message: "Unauthorized: Not assigned to you" });
+//     }
+
+//     // Fetch original PDF from S3
+//     const s3Params = {
+//       Bucket: bucket,
+//       Key: document.originalUrl.split("/").pop(), //fetch only the URL part
+//     };
+//     // getObject retrieves the PDF file as a buffer (Body) from S3
+//     const { Body } = await s3.getObject(s3Params).promise();
+
+//     // Embed signature and fields using pdf-lib
+//     // The PDF buffer (Body) is loaded into pdf-lib
+//     // pdfDoc => represents an editable PDF.
+//     const pdfDoc = await PDFDocument.load(Body);
+//     const page = pdfDoc.getPage(0); // Assume signature on first page
+//     const signatureImage = await pdfDoc.embedPng(
+//       Buffer.from(signature, "base64")
+//     );
+//     page.drawImage(signatureImage, {
+//       x: 100,
+//       y: 100,
+//       width: 100,
+//       height: 50,
+//     });
+//     //draw Signer's NAME below the sign
+//     page.drawText(name, { x: 100, y: 50 });
+
+//     const pdfBytes = await pdfDoc.save();
+
+//     // Upload signed PDF to S3
+//     const signedKey = `signed/${Date.now()}_${s3Params.Key}`;
+//     const uploadParams = {
+//       Bucket: bucket,
+//       Key: signedKey,
+//       Body: pdfBytes,
+//       ContentType: "application/pdf",
+//     };
+//     const { Location } = await s3.upload(uploadParams).promise();
+
+//     // Update document and assignment
+//     document.signedUrl = Location;
+//     document.status = "SIGNED";
+//     await document.save();
+
+//     assignment.signedAt = new Date();
+//     await assignment.save();
+
+//     // res.json({ document });
+//     res.json({
+//       message: "Document signed successfully",
+//       // signedFilePath: outputPdfPath,
+//     });
+//   } catch (error) {
+//     res.status(500).json({ message: error.message });
+//   }
+// });
+
+//THIS ROUTE TAKES THE DOC FROM THE LOCAL SERVER AND SAVES IT LOCALLY
+//sample pdf is attached at the root level.
 router.post("/:id/sign", authMiddleware(["SIGNER"]), async (req, res) => {
   try {
+    console.log("checked here");
     const { signature, name, email, date } = req.body;
+
     const document = await Document.findById(req.params.id);
     if (!document) {
       return res.status(404).json({ message: "Document not found" });
     }
+
+    // Verify document is in PENDING state
     if (document.status !== "PENDING") {
       return res
         .status(400)
         .json({ message: "Document is not in PENDING status" });
     }
 
-    // Verify Signer is assigned
+    //  Verify signer assignment
     const assignment = await Assignment.findOne({
       documentId: req.params.id,
       signerId: req.user.id,
@@ -198,60 +284,68 @@ router.post("/:id/sign", authMiddleware(["SIGNER"]), async (req, res) => {
         .json({ message: "Unauthorized: Not assigned to you" });
     }
 
-    // Fetch original PDF from S3
-    const s3Params = {
-      Bucket: bucket,
-      Key: document.originalUrl.split("/").pop(), //fetch only the URL part
-    };
-    // getObject retrieves the PDF file as a buffer (Body) from S3
-    const { Body } = await s3.getObject(s3Params).promise();
+    //  Define input and output file paths
+    const inputPdfPath = "./samplePDF.pdf";
+    const outputPdfPath = `./signed_${req.params.id}.pdf`;
 
-    // Embed signature and fields using pdf-lib
-    // The PDF buffer (Body) is loaded into pdf-lib
-    const pdfDoc = await PDFDocument.load(Body);
-    const page = pdfDoc.getPage(0); // Assume signature on first page or use signatureFields
+    //  Load the input PDF
+    const pdfBytes = fs.readFileSync(inputPdfPath);
+    const pdfDoc = await PDFDocument.load(pdfBytes);
+
+    //  Get the first page
+    const page = pdfDoc.getPage(0);
+
+    //  Embed signature image (base64 -> buffer)
+    const base64Data = signature.replace(/^data:image\/png;base64,/, "");
     const signatureImage = await pdfDoc.embedPng(
-      Buffer.from(signature, "base64")
+      Buffer.from(base64Data, "base64")
     );
+
+    // Draw signature & signer info
     page.drawImage(signatureImage, {
       x: 100,
       y: 100,
       width: 100,
       height: 50,
     });
-    page.drawText(name, { x: 100, y: 50 });
-    page.drawText(email, { x: 100, y: 30 });
-    page.drawText(date, { x: 100, y: 10 });
-    const pdfBytes = await pdfDoc.save();
 
-    // Upload signed PDF to S3
-    const signedKey = `signed/${Date.now()}_${s3Params.Key}`;
-    const uploadParams = {
-      Bucket: bucket,
-      Key: signedKey,
-      Body: pdfBytes,
-      ContentType: "application/pdf",
-    };
-    const { Location } = await s3.upload(uploadParams).promise();
+    page.drawText(`Signed by: ${name}`, { x: 100, y: 50, size: 7 });
+    page.drawText(`Email: ${email}`, { x: 100, y: 35, size: 7 });
+    page.drawText(`Date: ${date}`, { x: 100, y: 20, size: 5 });
 
-    // Update document and assignment
-    document.signedUrl = Location;
-    document.status = "SIGNED";
-    await document.save();
+    // Save new signed PDF
+    const signedPdfBytes = await pdfDoc.save();
+    fs.writeFileSync(outputPdfPath, signedPdfBytes);
 
-    assignment.signedAt = new Date();
-    await assignment.save();
+    console.log("✅ Signed PDF saved to:", outputPdfPath);
 
-    // Bonus: Log to AuditLog
-    // await new AuditLog({
+    //  Update Assignment
+    // assignment.status = "SIGNED";
+    // assignment.signedAt = new Date();
+    // assignment.signedBy = { name, email };
+    // await assignment.save();
+
+    // //  Check if all assignments are signed
+    // const pendingAssignments = await Assignment.find({
     //   documentId: req.params.id,
-    //   userId: req.user.id,
-    //   action: "SIGNED",
-    //   details: `Signed by ${email}`,
-    // }).save();
+    //   status: "PENDING",
+    // });
 
-    res.json({ document });
+    // if (pendingAssignments.length === 0) {
+    //   document.status = "SIGNED";
+    //   document.signedAt = new Date();
+    // }
+    // await document.save();
+
+    // Return response
+    res.json({
+      message: "Document signed successfully",
+      signedFilePath: outputPdfPath,
+      document,
+      assignment,
+    });
   } catch (error) {
+    console.error("❌ Error signing PDF:", error);
     res.status(500).json({ message: error.message });
   }
 });

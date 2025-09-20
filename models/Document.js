@@ -9,6 +9,10 @@ const DocumentSchema = mongoose.Schema(
       type: String,
       required: true,
     },
+    // docname: {
+    //   type: String,
+    //   required: true,
+    // },
     signedUrl: { type: String },
     status: {
       type: String,

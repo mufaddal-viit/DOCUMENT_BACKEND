@@ -13,7 +13,15 @@ const app = express();
 connectDB();
 
 // Middleware
-app.use(cors());
+// app.use(cors());
+app.use(
+  cors({
+    origin: "http://localhost:5173", // Frontend origin
+    credentials: true, // Allow cookies to be sent
+    methods: ["GET", "POST", "PATCH", "DELETE"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })
+);
 app.use(express.json()); // Parse JSON bodies
 app.use(express.urlencoded({ extended: true })); // Parse form data (for file uploads)
 
@@ -29,5 +37,8 @@ app.use((err, req, res, next) => {
   res.status(500).json({ message: "Server error" });
 });
 
+app.get("/", (req, res) => {
+  res.send("HEllos");
+});
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
