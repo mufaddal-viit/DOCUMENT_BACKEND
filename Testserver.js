@@ -1,48 +1,52 @@
 // server.js
 const express = require("express");
 const cors = require("cors");
-require("dotenv").config();
-
-const connectDB = require("./config/connectDB");
-const User = require("./models/users");
-
-const app = express();
-const PORT = process.env.PORT || 3000;
-
-// Middleware
-app.use(cors());
-app.use(express.json());
-
-// Main async function
-const startServer = async () => {
+const mongoose = require("mongoose");
+const uri =
+  "mongodb+srv://mufaddal21810212_db_user:dni46W6o23n3d2vr@cluster01.7wr7ygz.mongodb.net/?retryWrites=true&w=majority&appName=Cluster01";
+const connectDB = async () => {
   try {
-    // Connect to MongoDB
-    await connectDB();
-
-    // Optional: Insert a test user (comment this out after first run)
-    const newUser = new User({
-      name: "John Doe",
-      email: "john@example.com",
-      password: "supersecret", // ⚠️ In production, hash this
-      role: "UPLOADER",
+    await mongoose.connect(uri, {
+      useNewUrlParser: true,
+      useUnifiedTopology: true,
     });
-
-    await newUser.save();
-    console.log("🎉 User inserted:", newUser);
-
-    // Routes
-    app.get("/health-check", (req, res) => {
-      res.send("Hello, Server running");
-    });
-
-    // Start Express server
-    app.listen(PORT, () => {
-      console.log(`🚀 Server running at http://localhost:${PORT}`);
-    });
+    console.log("✅ MongoDB Atlas connected using Mongoose");
   } catch (err) {
-    console.error("❌ Error starting server:", err);
+    console.error("❌ Error connecting to MongoDB:", err.message);
     process.exit(1);
   }
 };
 
-startServer();
+connectDB();
+const userSchema = new mongoose.Schema({
+  name: { type: String, required: true },
+  role: { type: String, default: "User" },
+  createdAt: { type: Date, default: Date.now },
+});
+const User = mongoose.model("TestUser", userSchema);
+const app = express();
+// Middleware
+app.use(cors());
+app.use(express.json());
+
+app.post("/users", async (req, res) => {
+  try {
+    const user = new User(req.body);
+    await user.save();
+    res.status(201).json(user);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.get("/users", async (req, res) => {
+  const users = await User.find();
+  res.json(users);
+});
+
+app.get("/", (req, res) => {
+  res.send("<h1>HEllo</h1>");
+});
+// Start server
+const PORT = 5000;
+app.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
